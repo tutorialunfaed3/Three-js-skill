@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 3D — Corong Raksasa Tanpa Las</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101418; }
+  #app { position: fixed; inset: 0; }
+  #hud {
+    position: fixed; left: 12px; bottom: 12px; color: #e8eef4;
+    font: 14px/1.4 system-ui, sans-serif; background: rgba(16,20,24,.72);
+    padding: 8px 12px; border-radius: 10px; pointer-events: none;
+  }
+  #title {
+    position: fixed; top: 12px; left: 12px; color: #fff;
+    font: 700 16px/1.3 system-ui, sans-serif; text-shadow: 0 1px 6px rgba(0,0,0,.6);
+    pointer-events: none;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="title">PIRINGAN DATAR JADI CORONG RAKSASA?</div>
+<div id="hud">Seret untuk memutar · Cubit atau gulir untuk memperbesar</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const container = document.getElementById('app');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101418);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(3.4, 1.6, 4.6);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.4;
+controls.target.set(0, 0.1, 0);
+controls.minDistance = 2.2;
+controls.maxDistance = 11;
+controls.maxPolarAngle = Math.PI * 0.58;
+let idleTimer;
+controls.addEventListener('start', () => { controls.autoRotate = false; clearTimeout(idleTimer); });
+controls.addEventListener('end', () => { idleTimer = setTimeout(() => controls.autoRotate = true, 3000); });
+
+scene.add(new THREE.HemisphereLight(0xdfeaff, 0x1a1d20, 0.7));
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(4, 6, 3);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xbfd4ff, 0.6);
+fill.position.set(-4, 2, -3);
+scene.add(fill);
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(3.4, 48),
+  new THREE.MeshStandardMaterial({ color: 0x1b2129, roughness: 0.95, metalness: 0 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -1.35;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ===== Corong speaker: profil lathe dari pangkal ke bibir =====
+const hornGroup = new THREE.Group();
+const profile = [];
+const H = 2.4;
+for (let i = 0; i <= 24; i++) {
+  const t = i / 24;                    // 0 pangkal, 1 bibir
+  const y = -H / 2 + t * H;
+  const r = 0.14 + Math.pow(t, 2.6) * 0.95;
+  profile.push(new THREE.Vector2(r, y));
+}
+const hornMat = new THREE.MeshStandardMaterial({
+  color: 0x1d5fae, metalness: 0.85, roughness: 0.3, side: THREE.DoubleSide
+});
+const horn = new THREE.Mesh(new THREE.LatheGeometry(profile, 64), hornMat);
+horn.castShadow = true;
+hornGroup.add(horn);
+
+// Lis karet di bibir corong
+const rim = new THREE.Mesh(
+  new THREE.TorusGeometry(1.09, 0.05, 16, 64),
+  new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.9, metalness: 0.1 })
+);
+rim.rotation.x = Math.PI / 2;
+rim.position.y = H / 2;
+rim.castShadow = true;
+hornGroup.add(rim);
+
+// Unit driver di pangkal
+const driver = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.2, 0.23, 0.42, 32),
+  new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.7, roughness: 0.45 })
+);
+driver.position.y = -H / 2 - 0.18;
+driver.castShadow = true;
+hornGroup.add(driver);
+
+// Braket U sederhana
+const bracket = new THREE.Mesh(
+  new THREE.TorusGeometry(0.24, 0.035, 12, 32, Math.PI),
+  new THREE.MeshStandardMaterial({ color: 0x22262c, metalness: 0.8, roughness: 0.4 })
+);
+bracket.position.y = -H / 2 + 0.12;
+bracket.rotation.z = Math.PI;
+hornGroup.add(bracket);
+
+hornGroup.rotation.z = Math.PI; // bibir menghadap bawah seperti corong jadi
+hornGroup.position.y = 0.15;
+scene.add(hornGroup);
+
+// Cakram datar pembanding skala
+const disc = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.55, 0.55, 0.03, 48),
+  new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.9, roughness: 0.35 })
+);
+disc.rotation.z = Math.PI / 2.4;
+disc.position.set(1.55, -0.75, 0.3);
+disc.castShadow = true;
+scene.add(disc);
+
+// Riak suara halus dari bibir corong
+const ripples = [];
+for (let i = 0; i < 3; i++) {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.98, 1.02, 64),
+    new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -1.05;
+  scene.add(ring);
+  ripples.push(ring);
+}
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  ripples.forEach((ring, i) => {
+    const p = ((t * 0.45 + i / 3) % 1);
+    const s = 0.4 + p * 1.5;
+    ring.scale.set(s, s, 1);
+    ring.material.opacity = 0.35 * (1 - p);
+    ring.position.y = -1.05 - p * 0.25;
+  });
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
